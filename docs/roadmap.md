@@ -14,7 +14,7 @@ Work is split by what it needs:
 Each item opens with a fictional example of the problem today, then says what the item changes, decides
 or checks.
 
-Snapshot **2026-11-23**.
+Snapshot **2026-12-15**.
 
 ## Implementation
 
@@ -27,6 +27,19 @@ None open.
 None open.
 
 ### Enhancements
+
+#### Confirm every send with the person, like rule changes
+
+An agent drafts a reply to a customer and calls `send_draft` straight away, without showing it to anyone.
+The email goes out. The tool's description says to send only on the user's explicit request, but nothing
+enforces it: a single call sends.
+
+**Change:** `send_draft` follows the rule-write flow
+([architecture §8.13](architecture.md#813-inbox-rules)). The call without `user_confirmation` sends nothing and
+returns `status: proposed`, what will go out (recipients, subject, attachments, size) and a `confirmation`
+code bound to the account and the draft's current revision. The agent shows that to the person and repeats
+the call with the code only after they approve. A code for a draft that has changed since is refused. The
+send itself, the size check and the unknown-outcome handling stay as they are.
 
 #### Reply tree for branch-aware conversations (parked)
 
