@@ -47,6 +47,9 @@ log = logging.getLogger(__name__)
 
 RETRY_STATUSES = frozenset({429, 502, 503, 504})
 WRITE_RETRY_STATUSES = frozenset({429, 503})  # throttled or unavailable: the write was not processed
+# Rejected sign-in: 401, or 440 when Outlook ends an idle session (ActivityTimeoutException). The
+# request was refused before processing, so it is renewed once and sent again, writes included.
+RENEW_STATUSES = frozenset({401, 440})
 MAX_JSON_BYTES = 32 * 1024 * 1024
 MAX_ATTEMPTS = 4  # per retried request; a write is retried only when nothing was applied
 MAX_ERROR_TEXT = 200
@@ -215,7 +218,7 @@ class Transport:
                     )
                     if not response.is_success and streaming:
                         await response.aread()
-                    if response.status_code == 401:
+                    if response.status_code in RENEW_STATUSES:
                         if renewed:
                             raise self._sign_in_required(profile, response)
                         renewed, renewal = True, _renewal(response)
@@ -303,7 +306,8 @@ class Transport:
     def _sign_in_required(self, profile: str, response: httpx.Response) -> AuthenticationRequired:
         code = error_code(response) or "no error code"
         return AuthenticationRequired(
-            f"Microsoft rejected the sign-in for this request (HTTP 401, {code}), also after renewing it.",
+            f"Microsoft rejected the sign-in for this request (HTTP {response.status_code}, {code}), "
+            "also after renewing it.",
             command=self._tokens.sign_in_command(profile),
         )
 

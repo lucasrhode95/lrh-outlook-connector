@@ -61,7 +61,7 @@ Only rules the code layout does not make obvious. Per-tool behavior is §8; wire
 - One `httpx.AsyncClient` per process. [`remote/urls.py`](../src/outlook_connector/remote/urls.py) is the only outbound URL policy: an HTTPS host allowlist, Graph continuation links kept under the versioned Graph root, no redirects. Responses are size-capped; downloads stream.
 - One auth/retry state machine. Idempotent requests (GETs and read-style POSTs such as a `$batch` of GETs) retry on 429 and honor Retry-After. A write is retried, bounded and honoring Retry-After, only when the failure proves nothing was applied: the connection never opened, or Microsoft answered 429 or 503. No answer or any other 5xx raises `WriteOutcomeUnknown` and is never resent.
 - At most 4 requests in flight per process (Exchange allows about 4 concurrent requests per app and mailbox, and 10,000 per 10 minutes).
-- 401 renews the token once (force refresh, or the claims challenge from `WWW-Authenticate`), then raises `AuthenticationRequired`. 403 raises `PermissionDenied`, a kind of `Upstream`: access denied for that item, never a sign-in problem.
+- 401, and 440 (Outlook's idle-session timeout, `ActivityTimeoutException`), renew the token once (force refresh, or the claims challenge from `WWW-Authenticate`), then raise `AuthenticationRequired`. 403 raises `PermissionDenied`, a kind of `Upstream`: access denied for that item, never a sign-in problem.
 - Errors name the operation in progress ("While fetching message bodies"), the HTTP status, the service code, a shortened message and the request id.
 
 ### 5.3 [`remote/ids.py`](../src/outlook_connector/remote/ids.py)

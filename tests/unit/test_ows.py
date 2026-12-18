@@ -1,7 +1,13 @@
 import httpx
 import pytest
 
-from outlook_connector.domain.errors import NotFound, Throttled, Upstream, WriteOutcomeUnknown
+from outlook_connector.domain.errors import (
+    AuthenticationRequired,
+    NotFound,
+    Throttled,
+    Upstream,
+    WriteOutcomeUnknown,
+)
 from outlook_connector.domain.models import DraftMessage
 from outlook_connector.remote import ids
 from outlook_connector.remote.ows import Ows
@@ -150,6 +156,22 @@ async def test_rejected_token_is_renewed_once_before_the_write_is_sent(fake: Fak
     fake.messages["m1"].is_draft = True
     await writer_for(fake, tokens).send_draft("m1", fake.messages["m1"].change_key())
     assert tokens.renewals == [{"force_refresh": True}] and len(fake.ows_calls) == 1
+
+
+async def test_an_idle_session_timeout_renews_once_and_sends_the_write_again(fake: FakeGraph) -> None:
+    # 440 (ActivityTimeoutException): OWS refused the request before processing it, as with a 401.
+    tokens = StaticTokens()
+    fake.ows_next = [440]
+    draft_id = await writer_for(fake, tokens).create_draft(proposal())
+    assert draft_id and fake.messages[draft_id].is_draft
+    assert tokens.renewals == [{"force_refresh": True}] and len(fake.ows_calls) == 2
+
+
+async def test_an_idle_session_timeout_after_renewal_asks_for_sign_in(fake: FakeGraph) -> None:
+    fake.ows_next = [440, 440]
+    with pytest.raises(AuthenticationRequired, match="HTTP 440"):
+        await writer_for(fake).create_draft(proposal())
+    assert len(fake.ows_calls) == 2
 
 
 async def test_anchor_mailbox_is_the_write_account(fake: FakeGraph) -> None:
